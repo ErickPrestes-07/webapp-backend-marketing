@@ -1,0 +1,180 @@
+{
+	"info": {
+		"name": "PUCPR Matriculas API",
+		"description": "Coleção de requisições para a API de Matrículas da PUCPR",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Health Check",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{base_url}}/health",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"health"
+					]
+				},
+				"description": "Verifica se a API e a conexão com o banco de dados estão ativas."
+			},
+			"response": []
+		},
+		{
+			"name": "Listar Matrículas",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{base_url}}/api/matriculas?status=Pendente&periodo=2024-1",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"matriculas"
+					],
+					"query": [
+						{
+							"key": "status",
+							"value": "Pendente",
+							"description": "Filtro por status (Pendente, Confirmada, Cancelada)"
+						},
+						{
+							"key": "periodo",
+							"value": "2024-1",
+							"description": "Filtro por período letivo"
+						},
+						{
+							"key": "ano",
+							"value": "2024",
+							"disabled": true,
+							"description": "Filtro por ano letivo"
+						}
+					]
+				},
+				"description": "Retorna uma lista de matrículas com filtros opcionais."
+			},
+			"response": []
+		},
+		{
+			"name": "Buscar Matrícula por ID",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{base_url}}/api/matriculas/1",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"matriculas",
+						"1"
+					]
+				},
+				"description": "Busca os detalhes de uma matrícula específica pelo seu ID."
+			},
+			"response": []
+		},
+		{
+			"name": "Criar Matrícula",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"alunoNome\": \"Maria Silva\",\n  \"alunoEmail\": \"maria.silva@pucpr.br\",\n  \"cursoId\": 1,\n  \"cursoNome\": \"Engenharia de Software\",\n  \"periodo\": \"2024-1\",\n  \"anoLetivo\": 2024\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{base_url}}/api/matriculas",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"matriculas"
+					]
+				},
+				"description": "Cadastra uma nova matrícula de aluno."
+			},
+			"response": []
+		},
+		{
+			"name": "Atualizar Status da Matrícula",
+			"request": {
+				"method": "PUT",
+				"header": [
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"status\": \"Confirmada\"\n}",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{base_url}}/api/matriculas/1",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"matriculas",
+						"1"
+					]
+				},
+				"description": "Atualiza o status de uma matrícula específica. Valores aceitos: Pendente, Confirmada, Cancelada."
+			},
+			"response": []
+		},
+		{
+			"name": "Remover Matrícula",
+			"request": {
+				"method": "DELETE",
+				"header": [],
+				"url": {
+					"raw": "{{base_url}}/api/matriculas/1",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"matriculas",
+						"1"
+					]
+				},
+				"description": "Exclui uma matrícula do sistema pelo ID."
+			},
+			"response": []
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:3000",
+			"type": "string"
+		}
+	]
+}
