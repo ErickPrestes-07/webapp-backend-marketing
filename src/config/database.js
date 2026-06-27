@@ -9,15 +9,12 @@ function buildConfig() {
     throw new Error(`Variaveis obrigatorias ausentes: ${missingVars.join(', ')}`);
   }
 
-  return {
+  const config = {
     server: process.env.SQL_SERVER,
     database: process.env.SQL_DATABASE,
     options: {
       encrypt: process.env.SQL_ENCRYPT !== 'false',
       trustServerCertificate: process.env.SQL_TRUST_SERVER_CERTIFICATE === 'true'
-    },
-    authentication: {
-      type: 'azure-active-directory-msi-app-service'
     },
     pool: {
       max: 20,
@@ -25,6 +22,19 @@ function buildConfig() {
       idleTimeoutMillis: 30000
     }
   };
+
+  // Se usuário e senha forem informados, usa autenticação SQL (local/desenvolvimento).
+  // Caso contrário, usa Managed Identity (para produção no Azure App Service).
+  if (process.env.SQL_USER && process.env.SQL_PASSWORD) {
+    config.user = process.env.SQL_USER;
+    config.password = process.env.SQL_PASSWORD;
+  } else {
+    config.authentication = {
+      type: 'azure-active-directory-msi-app-service'
+    };
+  }
+
+  return config;
 }
 
 function getPool() {
