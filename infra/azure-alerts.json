@@ -1,0 +1,153 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "actionGroupName": {
+      "type": "string",
+      "defaultValue": "ag-pucpr-matriculas",
+      "metadata": {
+        "description": "Nome do Action Group para notificacoes"
+      }
+    },
+    "alertEmail": {
+      "type": "string",
+      "defaultValue": "eprestesdeoliveira@gmail.com",
+      "metadata": {
+        "description": "E-mail que recebera os alertas (precisa confirmar no Azure)"
+      }
+    },
+    "appInsightsName": {
+      "type": "string",
+      "metadata": {
+        "description": "Nome do recurso Application Insights (ex: appi-pucpr-matriculas)"
+      }
+    },
+    "appServiceName": {
+      "type": "string",
+      "defaultValue": "app-pucpr-matriculas",
+      "metadata": {
+        "description": "Nome do App Service para alerta de CPU"
+      }
+    },
+    "appServicePlanName": {
+      "type": "string",
+      "metadata": {
+        "description": "Nome do App Service Plan (ex: asp-pucpr-matriculas)"
+      }
+    }
+  },
+  "variables": {
+    "appInsightsResourceId": "[resourceId('Microsoft.Insights/components', parameters('appInsightsName'))]",
+    "appServicePlanResourceId": "[resourceId('Microsoft.Web/serverfarms', parameters('appServicePlanName'))]",
+    "actionGroupResourceId": "[resourceId('Microsoft.Insights/actionGroups', parameters('actionGroupName'))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Insights/actionGroups",
+      "apiVersion": "2023-01-01",
+      "name": "[parameters('actionGroupName')]",
+      "location": "Global",
+      "properties": {
+        "groupShortName": "ag-pucpr",
+        "enabled": true,
+        "emailReceivers": [
+          {
+            "name": "Erick-Email",
+            "emailAddress": "[parameters('alertEmail')]",
+            "useCommonAlertSchema": true
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Insights/metricAlerts",
+      "apiVersion": "2018-03-01",
+      "name": "alert-failed-requests-pucpr",
+      "location": "global",
+      "dependsOn": [
+        "[resourceId('Microsoft.Insights/actionGroups', parameters('actionGroupName'))]"
+      ],
+      "properties": {
+        "description": "Dispara quando houver requisicoes com falha no Application Insights",
+        "severity": 2,
+        "enabled": true,
+        "scopes": [
+          "[variables('appInsightsResourceId')]"
+        ],
+        "evaluationFrequency": "PT1M",
+        "windowSize": "PT5M",
+        "criteria": {
+          "odata.type": "Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria",
+          "allOf": [
+            {
+              "name": "FailedRequests",
+              "metricNamespace": "microsoft.insights/components",
+              "metricName": "requests/failed",
+              "operator": "GreaterThan",
+              "threshold": 0,
+              "timeAggregation": "Count",
+              "criterionType": "StaticThresholdCriterion"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "actionGroupId": "[variables('actionGroupResourceId')]",
+            "webHookProperties": {}
+          }
+        ],
+        "autoMitigate": true
+      }
+    },
+    {
+      "type": "Microsoft.Insights/metricAlerts",
+      "apiVersion": "2018-03-01",
+      "name": "alert-cpu-alta-pucpr",
+      "location": "global",
+      "dependsOn": [
+        "[resourceId('Microsoft.Insights/actionGroups', parameters('actionGroupName'))]"
+      ],
+      "properties": {
+        "description": "Dispara quando CPU do App Service Plan ultrapassar 80%",
+        "severity": 2,
+        "enabled": true,
+        "scopes": [
+          "[variables('appServicePlanResourceId')]"
+        ],
+        "evaluationFrequency": "PT1M",
+        "windowSize": "PT5M",
+        "criteria": {
+          "odata.type": "Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria",
+          "allOf": [
+            {
+              "name": "CpuPercentage",
+              "metricNamespace": "Microsoft.Web/serverfarms",
+              "metricName": "CpuPercentage",
+              "operator": "GreaterThan",
+              "threshold": 80,
+              "timeAggregation": "Average",
+              "criterionType": "StaticThresholdCriterion"
+            }
+          ]
+        },
+        "actions": [
+          {
+            "actionGroupId": "[variables('actionGroupResourceId')]",
+            "webHookProperties": {}
+          }
+        ],
+        "autoMitigate": true
+      }
+    }
+  ],
+  "outputs": {
+    "actionGroupId": {
+      "type": "string",
+      "value": "[variables('actionGroupResourceId')]"
+    },
+    "alertEmail": {
+      "type": "string",
+      "value": "[parameters('alertEmail')]"
+    }
+  }
+}

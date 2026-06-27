@@ -69,8 +69,10 @@ Depois habilite deploy continuo apontando para este repositorio e branch `main`.
 
 ## Documentacao
 
+- [**Documentacao completa do projeto**](docs/projeto.md)
 - [Arquitetura](docs/arquitetura.md)
 - [Provisionamento](docs/provisionamento.md)
 - [Seguranca](docs/seguranca.md)
 - [API Reference](docs/api-reference.md)
 - [Testes de Carga](docs/testes-carga.md)
+- [Configurar alertas Azure](docs/configurar-alertas-azure.md)

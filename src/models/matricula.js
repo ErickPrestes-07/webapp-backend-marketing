@@ -1,42 +1,92 @@
 const { sql, getPool } = require('../config/database');
 
+function buildFilterConditions({ nome, status, dataInicio, dataFim }, request) {
+  const conditions = [];
+
+  if (nome) {
+    request.input('nome', sql.NVarChar(100), `%${nome}%`);
+    conditions.push('nome LIKE @nome');
+  }
+
+  if (status) {
+    request.input('status', sql.NVarChar(20), status);
+    conditions.push('status = @status');
+  }
+
+  if (dataInicio) {
+    request.input('dataInicio', sql.DateTime2, dataInicio);
+    conditions.push('dataCriacao >= @dataInicio');
+  }
+
+  if (dataFim) {
+    request.input('dataFim', sql.DateTime2, dataFim);
+    conditions.push('dataCriacao <= @dataFim');
+  }
+
+  return conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+}
+
+function sanitizePage(value, fallback = 1) {
+  const page = Number(value);
+  return Number.isInteger(page) && page > 0 ? page : fallback;
+}
+
+function sanitizeLimit(value, fallback = 10) {
+  const limit = Number(value);
+  if (Number.isInteger(limit) && limit > 0 && limit <= 100) {
+    return limit;
+  }
+  return fallback;
+}
+
+const selectColumns = `
+  id,
+  nome,
+  email,
+  status,
+  dataCriacao
+`;
+
 class Matricula {
-  static async listarTodas(filtros = {}) {
+  static async listarTodas(filters = {}) {
     const pool = await getPool();
-    const request = pool.request();
-    const conditions = [];
+    const page = sanitizePage(filters.page, 1);
+    const limit = sanitizeLimit(filters.limit, 10);
+    const offset = (page - 1) * limit;
 
-    if (filtros.status) {
-      conditions.push('Status = @status');
-      request.input('status', sql.NVarChar(20), filtros.status);
-    }
+    const countRequest = pool.request();
+    const listRequest = pool.request();
 
-    if (filtros.periodo) {
-      conditions.push('Periodo = @periodo');
-      request.input('periodo', sql.NVarChar(10), filtros.periodo);
-    }
+    const where = buildFilterConditions(filters, countRequest);
+    buildFilterConditions(filters, listRequest);
 
-    if (filtros.ano) {
-      conditions.push('AnoLetivo = @ano');
-      request.input('ano', sql.Int, Number(filtros.ano));
-    }
+    const countSql = `SELECT COUNT(*) AS total FROM Matriculas ${where}`;
+    const countResult = await countRequest.query(countSql);
+    const total = countResult.recordset[0]?.total || 0;
 
-    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-    const result = await request.query(`
-      SELECT *
+    listRequest.input('offset', sql.Int, offset);
+    listRequest.input('limit', sql.Int, limit);
+
+    const result = await listRequest.query(`
+      SELECT ${selectColumns}
       FROM Matriculas
       ${where}
-      ORDER BY DataMatricula DESC
+      ORDER BY dataCriacao DESC
+      OFFSET @offset ROWS
+      FETCH NEXT @limit ROWS ONLY
     `);
 
-    return result.recordset;
+    return {
+      records: result.recordset,
+      total
+    };
   }
 
   static async buscarPorId(id) {
     const pool = await getPool();
     const result = await pool.request()
       .input('id', sql.Int, Number(id))
-      .query('SELECT * FROM Matriculas WHERE MatriculaID = @id');
+      .query(`SELECT ${selectColumns} FROM Matriculas WHERE id = @id`);
 
     return result.recordset[0];
   }
@@ -44,16 +94,13 @@ class Matricula {
   static async criar(dados) {
     const pool = await getPool();
     const result = await pool.request()
-      .input('nome', sql.NVarChar(100), dados.alunoNome)
-      .input('email', sql.NVarChar(100), dados.alunoEmail)
-      .input('cursoId', sql.Int, Number(dados.cursoId))
-      .input('cursoNome', sql.NVarChar(100), dados.cursoNome)
-      .input('periodo', sql.NVarChar(10), dados.periodo)
-      .input('ano', sql.Int, Number(dados.anoLetivo))
+      .input('nome', sql.NVarChar(100), dados.nome)
+      .input('email', sql.NVarChar(100), dados.email)
+      .input('status', sql.NVarChar(20), dados.status)
       .query(`
-        INSERT INTO Matriculas (AlunoNome, AlunoEmail, CursoID, CursoNome, Periodo, AnoLetivo)
-        OUTPUT INSERTED.*
-        VALUES (@nome, @email, @cursoId, @cursoNome, @periodo, @ano)
+        INSERT INTO Matriculas (nome, email, status, dataCriacao)
+        OUTPUT inserted.id, inserted.nome, inserted.email, inserted.status, inserted.dataCriacao
+        VALUES (@nome, @email, @status, GETDATE())
       `);
 
     return result.recordset[0];
@@ -66,9 +113,9 @@ class Matricula {
       .input('status', sql.NVarChar(20), dados.status)
       .query(`
         UPDATE Matriculas
-        SET Status = @status
-        OUTPUT INSERTED.*
-        WHERE MatriculaID = @id
+        SET status = @status
+        OUTPUT inserted.id, inserted.nome, inserted.email, inserted.status, inserted.dataCriacao
+        WHERE id = @id
       `);
 
     return result.recordset[0];
@@ -78,7 +125,7 @@ class Matricula {
     const pool = await getPool();
     const result = await pool.request()
       .input('id', sql.Int, Number(id))
-      .query('DELETE FROM Matriculas WHERE MatriculaID = @id');
+      .query('DELETE FROM Matriculas WHERE id = @id');
 
     return { deleted: result.rowsAffected[0] > 0 };
   }

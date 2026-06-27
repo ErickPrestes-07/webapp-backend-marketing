@@ -2,90 +2,170 @@ const express = require('express');
 const Matricula = require('../models/matricula');
 
 const router = express.Router();
-const statusesPermitidos = ['Pendente', 'Confirmada', 'Cancelada'];
+const validStatuses = ['ativo', 'inativo', 'pendente', 'confirmada', 'cancelada'];
 
-function validarCriacao(dados) {
-  const obrigatorios = ['alunoNome', 'alunoEmail', 'cursoId', 'cursoNome', 'periodo', 'anoLetivo'];
-  const ausentes = obrigatorios.filter((campo) => dados[campo] === undefined || dados[campo] === '');
-
-  if (ausentes.length) {
-    return `Campos obrigatorios ausentes: ${ausentes.join(', ')}`;
-  }
-
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dados.alunoEmail)) {
-    return 'Email do aluno invalido';
-  }
-
-  return null;
+function sanitizeString(value) {
+  if (value === undefined || value === null) return '';
+  return String(value).trim();
 }
 
-router.get('/', async (req, res) => {
+function isValidEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function parsePositiveInteger(value) {
+  const number = Number(value);
+  return Number.isInteger(number) && number > 0 ? number : null;
+}
+
+function buildErrorResponse(errors) {
+  return {
+    success: false,
+    message: 'Dados invalidos',
+    data: null,
+    error: Array.isArray(errors) ? errors.join('; ') : errors
+  };
+}
+
+router.get('/', async (req, res, next) => {
   try {
-    const matriculas = await Matricula.listarTodas(req.query);
-    res.json({ success: true, count: matriculas.length, data: matriculas });
+    const page = parsePositiveInteger(req.query.page) || 1;
+    const limit = parsePositiveInteger(req.query.limit) || 10;
+
+    const filters = {
+      nome: sanitizeString(req.query.nome),
+      status: sanitizeString(req.query.status),
+      dataInicio: sanitizeString(req.query.dataInicio),
+      dataFim: sanitizeString(req.query.dataFim),
+      page,
+      limit
+    };
+
+    const result = await Matricula.listarTodas(filters);
+    res.json({
+      success: true,
+      message: 'Matriculas listadas com sucesso',
+      data: result.records,
+      pagination: {
+        page,
+        limit,
+        total: result.total
+      },
+      error: null
+    });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    next(error);
   }
 });
 
-router.get('/:id', async (req, res) => {
+router.get('/:id', async (req, res, next) => {
   try {
-    const matricula = await Matricula.buscarPorId(req.params.id);
+    const id = parsePositiveInteger(req.params.id);
+    if (!id) {
+      return res.status(400).json(buildErrorResponse(['ID invalido, deve ser um numero inteiro positivo']));
+    }
 
+    const matricula = await Matricula.buscarPorId(id);
     if (!matricula) {
-      return res.status(404).json({ success: false, message: 'Matricula nao encontrada' });
+      return res.status(404).json({ success: false, message: 'Matricula nao encontrada', data: null, error: 'Not found' });
     }
 
-    res.json({ success: true, data: matricula });
+    res.json({ success: true, message: 'Matricula encontrada', data: matricula, pagination: null, error: null });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    next(error);
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', async (req, res, next) => {
   try {
-    const erroValidacao = validarCriacao(req.body);
-    if (erroValidacao) {
-      return res.status(400).json({ success: false, error: erroValidacao });
+    const nome = sanitizeString(req.body.nome);
+    const email = sanitizeString(req.body.email);
+    const status = sanitizeString(req.body.status) || 'ativo';
+
+    const errors = [];
+    if (!nome) errors.push('nome e obrigatorio');
+    if (!email) {
+      errors.push('email e obrigatorio');
+    } else if (!isValidEmail(email)) {
+      errors.push('email invalido');
+    }
+    if (status && !validStatuses.includes(status.toLowerCase())) {
+      errors.push(`status invalido. Valores permitidos: ${validStatuses.join(', ')}`);
     }
 
-    const matricula = await Matricula.criar(req.body);
-    res.status(201).json({ success: true, data: matricula });
+    if (errors.length) {
+      return res.status(400).json(buildErrorResponse(errors));
+    }
+
+    const matricula = await Matricula.criar({
+      nome,
+      email,
+      status: status.toLowerCase()
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Matricula criada com sucesso',
+      data: matricula,
+      pagination: null,
+      error: null
+    });
   } catch (error) {
-    res.status(400).json({ success: false, error: error.message });
+    next(error);
   }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', async (req, res, next) => {
   try {
-    if (!statusesPermitidos.includes(req.body.status)) {
-      return res.status(400).json({
-        success: false,
-        error: `Status invalido. Use: ${statusesPermitidos.join(', ')}`
-      });
+    const id = parsePositiveInteger(req.params.id);
+    if (!id) {
+      return res.status(400).json(buildErrorResponse(['ID invalido, deve ser um numero inteiro positivo']));
     }
 
-    const matricula = await Matricula.atualizar(req.params.id, req.body);
+    const status = sanitizeString(req.body.status);
+    if (!status) {
+      return res.status(400).json(buildErrorResponse(['status e obrigatorio']));
+    }
+    if (!validStatuses.includes(status.toLowerCase())) {
+      return res.status(400).json(buildErrorResponse([`status invalido. Valores permitidos: ${validStatuses.join(', ')}`]));
+    }
+
+    const existing = await Matricula.buscarPorId(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Matricula nao encontrada', data: null, error: 'Not found' });
+    }
+
+    const matricula = await Matricula.atualizar(id, { status: status.toLowerCase() });
     if (!matricula) {
-      return res.status(404).json({ success: false, message: 'Matricula nao encontrada' });
+      return res.status(404).json({ success: false, message: 'Matricula nao encontrada', data: null, error: 'Not found' });
     }
 
-    res.json({ success: true, data: matricula });
+    res.json({ success: true, message: 'Status atualizado com sucesso', data: matricula, pagination: null, error: null });
   } catch (error) {
-    res.status(400).json({ success: false, error: error.message });
+    next(error);
   }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', async (req, res, next) => {
   try {
-    const resultado = await Matricula.deletar(req.params.id);
+    const id = parsePositiveInteger(req.params.id);
+    if (!id) {
+      return res.status(400).json(buildErrorResponse(['ID invalido, deve ser um numero inteiro positivo']));
+    }
+
+    const existing = await Matricula.buscarPorId(id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Matricula nao encontrada', data: null, error: 'Not found' });
+    }
+
+    const resultado = await Matricula.deletar(id);
     if (!resultado.deleted) {
-      return res.status(404).json({ success: false, message: 'Matricula nao encontrada' });
+      return res.status(404).json({ success: false, message: 'Matricula nao encontrada', data: null, error: 'Not found' });
     }
 
-    res.json({ success: true, message: 'Matricula removida' });
+    res.json({ success: true, message: 'Matricula removida com sucesso', data: null, pagination: null, error: null });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    next(error);
   }
 });
 
