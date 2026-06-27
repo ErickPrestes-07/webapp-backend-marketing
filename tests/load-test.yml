@@ -1,0 +1,42 @@
+config:
+  target: "https://app-pucpr-matriculas.azurewebsites.net"
+  phases:
+    - duration: 60
+      arrivalRate: 10
+      name: "Warm up"
+    - duration: 120
+      arrivalRate: 10
+      rampTo: 100
+      name: "Ramp up"
+    - duration: 300
+      arrivalRate: 100
+      name: "Sustained load"
+    - duration: 60
+      arrivalRate: 200
+      name: "Peak load"
+  defaults:
+    headers:
+      Content-Type: "application/json"
+scenarios:
+  - name: "Health check"
+    weight: 20
+    flow:
+      - get:
+          url: "/health"
+  - name: "Listar matriculas"
+    weight: 50
+    flow:
+      - get:
+          url: "/api/matriculas?status=Pendente"
+  - name: "Criar matricula"
+    weight: 30
+    flow:
+      - post:
+          url: "/api/matriculas"
+          json:
+            alunoNome: "Teste Carga {{ $randomString() }}"
+            alunoEmail: "teste{{ $randomString() }}@pucpr.br"
+            cursoId: 1
+            cursoNome: "Engenharia de Software"
+            periodo: "2024-1"
+            anoLetivo: 2024
