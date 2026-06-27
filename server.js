@@ -14,6 +14,21 @@ app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/health', healthCheck);
+
+// Rotas de teste/simulação de alertas na Azure
+app.get('/simular-erro', (req, res) => {
+  throw new Error('Erro simulado de teste (HTTP 500)');
+});
+
+app.get('/simular-cpu', (req, res) => {
+  const duration = parseInt(req.query.seconds) || 10;
+  const end = Date.now() + (duration * 1000);
+  while (Date.now() < end) {
+    Math.random() * Math.random();
+  }
+  res.json({ message: `Simulação de CPU de ${duration}s finalizada` });
+});
+
 app.use('/api/matriculas', matriculasRoutes);
 
 app.get('/', (req, res) => {
