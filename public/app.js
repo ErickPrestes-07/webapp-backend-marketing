@@ -360,13 +360,17 @@ async function checkHealth() {
 
 function openConfirmModal(message, onConfirm) {
   elements.confirmMessage.textContent = message;
-  elements.confirmModal.hidden = false;
+  elements.confirmModal.classList.remove('hidden');
+  elements.confirmModal.setAttribute('aria-hidden', 'false');
+
   elements.confirmAccept.onclick = () => {
-    elements.confirmModal.hidden = true;
+    elements.confirmModal.classList.add('hidden');
+    elements.confirmModal.setAttribute('aria-hidden', 'true');
     onConfirm();
   };
   elements.confirmCancel.onclick = () => {
-    elements.confirmModal.hidden = true;
+    elements.confirmModal.classList.add('hidden');
+    elements.confirmModal.setAttribute('aria-hidden', 'true');
   };
 }
 
